@@ -1,0 +1,23 @@
+# FastAPI & Server
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+
+# Database
+sqlalchemy[asyncio]>=2.0.23
+asyncpg>=0.29.0
+alembic>=1.13.0
+
+# PDF Extraction
+pdfplumber>=0.10.3
+PyPDF2>=3.0.1
+rapidfuzz>=3.5.2
+
+# Data Processing
+pandas>=2.1.4
+numpy>=1.26.2
+
+# Configuration
+python-dotenv>=1.0.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
