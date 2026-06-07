@@ -1,79 +1,190 @@
-# Mutual Fund Analysis — Backend MVP
+# prism-backend
 
-A Python FastAPI backend for personal mutual fund analysis. Upload NAV history (CSV) and factsheet PDFs, calculate performance metrics, and get ranked fund lists by category.
+> Data engine and REST API for [Prism](https://github.com/your-username/prism-web) — a personal mutual fund analytics platform for Indian markets.
 
-## Prerequisites
+---
 
-- **Python 3.11+**
-- **PostgreSQL 15+** running locally
-- Create a database:
-  ```sql
-  CREATE DATABASE mf_analysis;
-  ```
+## Overview
 
-## Setup
+Prism's backend is a Python FastAPI service that ingests real NAV history from MFAPI, runs a multi-factor scoring model across 53+ Indian mutual funds, and exposes a clean REST API consumed by both the web dashboard and the Flutter mobile app.
 
-### 1. Clone and install
+It handles everything from raw NAV ingestion and PDF factsheet extraction to composite fund scoring, scheme-level plan/option architecture, and ranked fund comparisons.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Framework | FastAPI (async) |
+| Database | PostgreSQL 15 |
+| ORM | SQLAlchemy 2.0 (async) |
+| Migrations | Alembic |
+| Data Processing | Pandas, NumPy |
+| PDF Extraction | pdfplumber, PyPDF2 |
+| Fuzzy Matching | RapidFuzz |
+| HTTP Client | httpx |
+| Server | Uvicorn |
+
+---
+
+## Features
+
+- **Real NAV ingestion** — fetches full historical NAV data from MFAPI for 53 funds (138,000+ records)
+- **Multi-factor ranking engine** — composite scoring across 5Y CAGR, 3Y CAGR, 1Y return, consistency score, and downside protection; all normalised within category before weighting
+- **Advanced metrics** — Sharpe ratio, Sortino ratio, max drawdown, annualised volatility, rolling 1Y returns, fund age
+- **PDF factsheet extraction** — uploads AMC factsheets, extracts holdings and sector allocations using pdfplumber with fuzzy fund matching
+- **Scheme architecture** — separates fund identity from scheme variants (Direct/Regular, Growth/IDCW); rankings always use Direct Growth for fair comparison
+- **Ranking eligibility** — funds with insufficient NAV history (< 750 records) are excluded from rankings but remain accessible
+- **SIP calculation API** — future value calculations for monthly SIP inputs
+- **Holdings overlap engine** — computes portfolio overlap % across up to 4 funds
+
+---
+
+## Architecture
+
+```
+app/
+├── api/routes/          # FastAPI routers — entry points only, no logic
+│   ├── funds.py
+│   ├── rankings.py
+│   ├── nav.py
+│   ├── calculations.py
+│   ├── factsheets.py
+│   ├── nav_import.py
+│   └── schemes.py
+│
+├── services/            # Business logic layer
+│   ├── calculation_service.py   # Core scoring and metrics engine
+│   ├── ranking_service.py       # Eligibility filtering and rank assignment
+│   ├── mfapi_service.py         # MFAPI integration
+│   ├── nav_import_service.py    # Bulk NAV import pipeline
+│   ├── matching_service.py      # Fuzzy scheme matching
+│   ├── scheme_discovery_service.py
+│   ├── pdf_service.py           # Factsheet extraction
+│   └── nav_service.py           # Manual CSV ingestion
+│
+├── repositories/        # Database query layer
+│   ├── fund_repo.py
+│   ├── nav_repo.py
+│   ├── metrics_repo.py
+│   └── scheme_repo.py
+│
+├── models/              # SQLAlchemy table definitions
+├── schemas/             # Pydantic request/response schemas
+├── database.py
+└── config.py
+
+alembic/                 # Database migrations
+scripts/                 # One-off seed and migration scripts
+uploads/                 # Uploaded factsheet PDFs and NAV CSVs
+```
+
+---
+
+## Scoring Model
+
+Funds are ranked within their category using a composite score:
+
+```
+Score = (0.30 × 5Y CAGR)
+      + (0.20 × 3Y CAGR)
+      + (0.20 × 1Y Return)
+      + (0.20 × Consistency Score)
+      + (0.10 × Downside Protection Score)
+```
+
+All inputs are normalised to a 0–100 scale within the same category before weighting, making scores category-relative rather than absolute.
+
+**Consistency Score** — percentage of rolling 1-year windows where the fund beat its category average return.
+
+**Downside Protection Score** — derived from maximum drawdown across full NAV history.
+
+Funds require a minimum of 750 NAV records (~3 years) to be ranking-eligible.
+
+---
+
+## Key API Endpoints
+
+```
+GET  /rankings                     Ranked fund list, filterable by category
+GET  /rankings/{category}          Category-specific rankings
+GET  /funds                        All funds with metrics summary
+GET  /funds/{id}                   Full fund detail with schemes, holdings, metrics
+GET  /funds/{id}/nav               NAV history with date range support
+POST /calculations/run-all         Recalculate metrics for all funds
+POST /nav/import-all               Fetch NAV history from MFAPI for all funds
+POST /nav/match-schemes            Fuzzy match funds to MFAPI scheme codes
+POST /factsheets/upload            Extract data from uploaded PDF
+POST /funds/holdings-overlap       Portfolio overlap analysis across selected funds
+GET  /nav/status                   Per-fund data completeness and eligibility status
+```
+
+Full interactive documentation available at `/docs` (Swagger UI) when running locally.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- PostgreSQL 15+
+
+### Setup
 
 ```bash
+# Clone the repo
+git clone https://github.com/your-username/prism-backend
+cd prism-backend
+
 # Create virtual environment
 python -m venv venv
-
-# Activate (Windows)
-.\venv\Scripts\activate
-
-# Activate (macOS/Linux)
-source venv/bin/activate
+source venv/bin/activate  # Windows: venv\Scripts\activate
 
 # Install dependencies
 pip install -r requirements.txt
+
+# Configure environment
+cp .env.example .env
+# Edit .env and set DATABASE_URL
 ```
 
-### 2. Configure environment
+### Database
 
 ```bash
-# Copy example env file
-copy .env.example .env    # Windows
-cp .env.example .env      # macOS/Linux
-
-# Edit .env with your PostgreSQL credentials
-# DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/mf_analysis
-```
-
-### 3. Run database migrations
-
-```bash
-# Generate initial migration (if not already present)
-alembic revision --autogenerate -m "initial schema"
-
-# Apply migrations
+# Run migrations
 alembic upgrade head
+
+# Seed initial fund records (15 curated funds)
+python scripts/seed_real_funds.py
+
+# Seed expansion fund list (53 funds total)
+python scripts/seed_expansion_funds.py
 ```
 
-### 4. Seed sample data
+### Import Real Data
 
 ```bash
-python seed.py
+# Start the server
+uvicorn main:app --reload
+
+# Match funds to MFAPI scheme codes
+curl -X POST http://localhost:8000/nav/match-schemes
+
+# Import full NAV history (138,000+ records)
+curl -X POST http://localhost:8000/nav/import-all
+
+# Run calculations — generates all scores and rankings
+curl -X POST http://localhost:8000/calculations/run-all
 ```
 
-This creates 12 funds (5 mid-cap, 4 large-cap, 3 small-cap) with 5 years of synthetic NAV data and pre-calculated metrics.
-
-### 5. Start the server
+### Verify
 
 ```bash
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+# Should return a ranked list of real funds with real scores
+curl http://localhost:8000/rankings?category=MID_CAP
 ```
-
-## API Documentation
-
-Once the server is running, visit:
-
-- **Swagger UI**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **ReDoc**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
-
-## Quick Test
-
-After seeding, try:
 
 ```bash
 # Get ranked mid-cap funds
@@ -86,95 +197,38 @@ curl http://localhost:8000/funds
 curl http://localhost:8000/rankings/LARGE_CAP
 ```
 
-## API Endpoints
 
-### Funds
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/funds` | List all funds with metrics summary |
-| POST | `/funds` | Create a new fund |
-| GET | `/funds/{id}` | Fund detail with metrics + holdings |
-| PUT | `/funds/{id}` | Update fund metadata |
-| DELETE | `/funds/{id}` | Soft delete |
+API docs: [http://localhost:8000/docs](http://localhost:8000/docs)
 
-### NAV Data
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/funds/{id}/nav/upload` | Upload CSV (columns: date, nav_value) |
-| POST | `/nav/bulk-upload` | Multi-fund CSV upload |
-| GET | `/funds/{id}/nav` | NAV history (?from=&to=) |
+---
 
-### Calculations
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/calculations/run-all` | Recalculate all funds |
-| POST | `/funds/{id}/calculate` | Recalculate one fund |
-
-### Rankings
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/rankings` | Ranked list (with ?category, ?sort_by, ?order, ?limit, ?offset) |
-| GET | `/rankings/{category}` | Rankings for one category |
-
-### Factsheets
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/factsheets/upload` | Upload PDF, extract data |
-| POST | `/factsheets/confirm` | Confirm and save extracted data |
-
-## Project Structure
+## Database Schema
 
 ```
-├── main.py                    # FastAPI application entry point
-├── seed.py                    # Database seeding script
-├── requirements.txt           # Python dependencies
-├── alembic.ini               # Alembic configuration
-├── alembic/                  # Database migrations
-│   ├── env.py
-│   └── versions/
-├── app/
-│   ├── config.py             # Settings (from .env)
-│   ├── database.py           # Async SQLAlchemy setup
-│   ├── api/routes/           # FastAPI route handlers
-│   │   ├── funds.py
-│   │   ├── nav.py
-│   │   ├── calculations.py
-│   │   ├── rankings.py
-│   │   └── factsheets.py
-│   ├── services/             # Business logic
-│   │   ├── calculation_service.py
-│   │   ├── ranking_service.py
-│   │   ├── nav_service.py
-│   │   └── pdf_service.py
-│   ├── repositories/         # Data access layer
-│   │   ├── fund_repo.py
-│   │   ├── nav_repo.py
-│   │   ├── metrics_repo.py
-│   │   ├── holdings_repo.py
-│   │   └── sector_repo.py
-│   ├── models/               # SQLAlchemy ORM models
-│   │   ├── enums.py
-│   │   ├── fund.py
-│   │   ├── nav_history.py
-│   │   ├── fund_metrics.py
-│   │   ├── holdings.py
-│   │   └── sector_allocation.py
-│   └── schemas/              # Pydantic request/response schemas
-│       ├── fund_schema.py
-│       ├── nav_schema.py
-│       ├── metrics_schema.py
-│       ├── ranking_schema.py
-│       └── factsheet_schema.py
-└── uploads/                  # Uploaded files (auto-created)
-    ├── factsheets/
-    └── nav_csvs/
+funds               Core fund identity (name, category, AMC)
+schemes             Plan/option variants per fund (Direct/Regular, Growth/IDCW)
+nav_history         Daily NAV records linked to scheme_id
+fund_metrics        All calculated metrics and ranks per fund
+holdings            Top portfolio holdings from factsheet uploads
+sector_allocations  Sector breakdown from factsheet uploads
 ```
 
-## Tech Stack
+---
 
-- **Python 3.11** + **FastAPI**
-- **SQLAlchemy 2.0** (async) + **Alembic**
-- **PostgreSQL 15**
-- **pdfplumber** / **PyPDF2** for PDF parsing
-- **Pandas** + **NumPy** for calculations
-- **rapidfuzz** for fuzzy name matching
+## Environment Variables
+
+```bash
+DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/prism
+UPLOAD_DIR=./uploads
+LOG_LEVEL=INFO
+```
+
+---
+
+## Related Repositories
+
+- [prism-web](https://github.com/your-username/prism-web) — React web dashboard
+- [prism-app](https://github.com/your-username/prism-app) — Flutter mobile app
+
+
+
