@@ -1,6 +1,6 @@
 # prism-backend
 
-> Data engine and REST API for [Prism](https://github.com/your-username/prism-web) — a personal mutual fund analytics platform for Indian markets.
+> Data engine and REST API for [Prism](https://github.com/Deekshant661/prism-web) — a personal mutual fund analytics platform for Indian markets.
 
 ---
 
@@ -31,7 +31,7 @@ It handles everything from raw NAV ingestion and PDF factsheet extraction to com
 ## Features
 
 - **Real NAV ingestion** — fetches full historical NAV data from MFAPI for 53 funds (138,000+ records)
-- **Multi-factor ranking engine** — composite scoring across 5Y CAGR, 3Y CAGR, 1Y return, consistency score, and downside protection; all normalised within category before weighting
+- **Multi-factor ranking engine** — composite scoring across 5Y CAGR, 3Y CAGR, 1Y return, consistency score, downside protection and Sharpe ratio; all normalised within category before weighting
 - **Advanced metrics** — Sharpe ratio, Sortino ratio, max drawdown, annualised volatility, rolling 1Y returns, fund age
 - **PDF factsheet extraction** — uploads AMC factsheets, extracts holdings and sector allocations using pdfplumber with fuzzy fund matching
 - **Scheme architecture** — separates fund identity from scheme variants (Direct/Regular, Growth/IDCW); rankings always use Direct Growth for fair comparison
@@ -87,11 +87,12 @@ uploads/                 # Uploaded factsheet PDFs and NAV CSVs
 Funds are ranked within their category using a composite score:
 
 ```
-Score = (0.30 × 5Y CAGR)
+Score = (0.25 × 5Y CAGR)
       + (0.20 × 3Y CAGR)
-      + (0.20 × 1Y Return)
+      + (0.15 × 1Y Return)
       + (0.20 × Consistency Score)
       + (0.10 × Downside Protection Score)
+      + (0.10 × Sharpe Ratio)
 ```
 
 All inputs are normalised to a 0–100 scale within the same category before weighting, making scores category-relative rather than absolute.
@@ -101,6 +102,19 @@ All inputs are normalised to a 0–100 scale within the same category before wei
 **Downside Protection Score** — derived from maximum drawdown across full NAV history.
 
 Funds require a minimum of 750 NAV records (~3 years) to be ranking-eligible.
+
+---
+
+## Testing
+
+Tests are offline: no database, network or API keys needed (the DB engine is created lazily and MFAPI calls are mocked).
+
+```bash
+pip install -r requirements.txt pytest pytest-asyncio httpx
+python -m pytest -q
+```
+
+`httpx` is imported by the code and by FastAPI's test client but is not yet listed in `requirements.txt`, so install it explicitly. Tests live in `tests/`; `scripts/test_*.py` are manual scripts that need a running server and are not part of the suite.
 
 ---
 
@@ -135,7 +149,7 @@ Full interactive documentation available at `/docs` (Swagger UI) when running lo
 
 ```bash
 # Clone the repo
-git clone https://github.com/your-username/prism-backend
+git clone https://github.com/Deekshant661/prism-backend
 cd prism-backend
 
 # Create virtual environment
@@ -227,8 +241,8 @@ LOG_LEVEL=INFO
 
 ## Related Repositories
 
-- [prism-web](https://github.com/your-username/prism-web) — React web dashboard
-- [prism-app](https://github.com/your-username/prism-app) — Flutter mobile app
+- [prism-web](https://github.com/Deekshant661/prism-web) — React web dashboard
+- [prism-app](https://github.com/Deekshant661/prism-app) — Flutter mobile app
 
 
 
