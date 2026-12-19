@@ -62,8 +62,24 @@ def test_calculate_returns_flat_growth():
     r = cs.calculate_returns(df)
     assert r["one_month_return"] > 0
     assert r["one_year_return"] > 0
-    # NOTE: with only ~2Y of data three_year_cagr/five_year_cagr are still
-    # populated (computed over the available span); reported as a bug, not asserted.
+    # ~2Y of history does not cover 3Y/5Y windows
+    assert r["three_year_cagr"] is None
+    assert r["five_year_cagr"] is None
+
+
+def test_calculate_returns_long_history_fills_cagr():
+    df = make_df([100 + i * 0.1 for i in range(365 * 6)])
+    r = cs.calculate_returns(df)
+    assert r["three_year_cagr"] > 0
+    assert r["five_year_cagr"] > 0
+
+
+def test_composite_scores_tolerate_none_cagr():
+    out = cs.calculate_composite_scores([
+        {"one_year_return": 5.0, "three_year_cagr": None, "five_year_cagr": None},
+        {"one_year_return": 1.0, "three_year_cagr": 9.0, "five_year_cagr": None},
+    ])
+    assert all(o["composite_score"] is not None for o in out)
 
 
 def test_calculate_returns_empty():

@@ -156,6 +156,9 @@ def calculate_returns(df: pd.DataFrame) -> dict:
     }
     for key, years in periods_cagr.items():
         start_date = end_date - timedelta(days=int(365.25 * years))
+        # History must cover the whole window; otherwise leave None
+        if df["nav_date"].iloc[0] > pd.Timestamp(start_date):
+            continue
         start_nav = _get_nav_on_or_after(df, start_date)
         if start_nav and start_nav > 0:
             # Use exact calendar days for precision
@@ -288,6 +291,10 @@ def calculate_sortino_ratio(df: pd.DataFrame) -> Optional[float]:
     """
     Sortino ratio = (annualised_return - risk_free_rate) / downside_deviation.
     Only considers negative returns for the denominator.
+
+    Returns None (ratio undefined) when there are fewer than 30 points, no
+    down days, or the downside deviation is 0/NaN/inf (e.g. a single down day,
+    or identical down days, gives no measurable spread).
     """
     if df.empty or len(df) < 30:
         return None

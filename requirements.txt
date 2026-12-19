@@ -21,3 +21,6 @@ numpy>=1.26.2
 python-dotenv>=1.0.0
 pydantic>=2.5.0
 pydantic-settings>=2.1.0
+
+# HTTP client (MFAPI)
+httpx>=0.25.0

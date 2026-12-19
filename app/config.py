@@ -30,5 +30,11 @@ class Settings(BaseSettings):
         self.factsheets_dir.mkdir(parents=True, exist_ok=True)
         self.nav_csvs_dir.mkdir(parents=True, exist_ok=True)
 
+if not os.getenv("DATABASE_URL"):
+    raise RuntimeError(
+        "DATABASE_URL is not set. Copy .env.example to .env and set it, "
+        "e.g. postgresql+asyncpg://user:pass@localhost:5432/prism"
+    )
+
 settings = Settings()
 

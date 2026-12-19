@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/rankings")
 async def get_rankings(
     category: Optional[FundCategory] = Query(None, description="Filter by fund category"),
-    sort_by: str = Query("composite_score", description="Sort by: score, 1y, 3y, 5y, consistency"),
+    sort_by: str = Query("composite_score", description="Sort by: score, 1y, 3y, 5y, 10y, consistency"),
     order: str = Query("desc", description="Sort order: asc or desc"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
